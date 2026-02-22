@@ -18,7 +18,7 @@ A single-page app that reads your Apple Health **export.xml**, finds menstrual f
    Open `index.html` in an editor, find this line near the top of the `<script>`:
 
    ```js
-   const GOOGLE_CLIENT_ID = '966587614950-46sp094bmfnghbel8blmi6mm8vimk269.apps.googleusercontent.com';
+   const GOOGLE_CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
    ```  
    Replace `'YOUR_CLIENT_ID.apps.googleusercontent.com'` with your actual Client ID.
 
