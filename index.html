@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cycle — Period Tracker</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #0d0d0f;
+      --surface: #16161a;
+      --surface2: #1c1c22;
+      --border: #2a2a32;
+      --text: #f0eeeb;
+      --muted: #8c8a85;
+      --rose: #e8a0b5;
+      --rose-dim: rgba(232, 160, 181, 0.35);
+      --rose-bg: rgba(232, 160, 181, 0.12);
+      --success: #7cb083;
+      --error: #c75d5d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+    .container { max-width: 420px; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.25rem;
+    }
+    .header h1 { font-size: 1.35rem; font-weight: 600; margin: 0; letter-spacing: -0.02em; color: var(--text); }
+    .discrete-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .toggle {
+      width: 40px;
+      height: 22px;
+      background: var(--border);
+      border: none;
+      border-radius: 11px;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.2s;
+    }
+    .toggle.on { background: var(--rose-dim); }
+    .toggle::after {
+      content: '';
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--text);
+      top: 2px;
+      left: 2px;
+      transition: transform 0.2s;
+    }
+    .toggle.on::after { transform: translateX(18px); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .card h2 {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 0 0 0.6rem 0;
+    }
+
+    /* Google sign-in — keep minimal */
+    #google-btn-wrap { margin-top: 0.25rem; }
+    .btn-google {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem 1rem;
+      font-size: 0.85rem;
+      font-weight: 500;
+      background: #fff;
+      color: #1a1a1a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-google:hover { background: #f0f0f0; }
+    #signed-in-status { font-size: 0.8rem; margin-top: 0.5rem; color: var(--muted); }
+    .hidden { display: none !important; }
+
+    /* Prediction strip */
+    .prediction-strip {
+      background: var(--surface2);
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+      text-align: center;
+    }
+    .prediction-strip .label { color: var(--muted); margin-right: 0.35rem; }
+    .prediction-strip .date { color: var(--rose); font-weight: 500; }
+
+    /* Calendar */
+    .cal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+      padding: 0 0.15rem;
+    }
+    .cal-month { font-weight: 600; font-size: 1rem; }
+    .cal-nav {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .cal-nav-btn {
+      width: 32px;
+      height: 32px;
+      border: none;
+      background: var(--surface2);
+      color: var(--text);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+    }
+    .cal-nav-btn:hover { background: var(--border); }
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+    .cal-day {
+      aspect-ratio: 1;
+      max-width: 44px;
+      margin: 0 auto;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 0.9rem;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+    .cal-day.other-month { color: var(--muted); opacity: 0.5; }
+    .cal-day:hover { background: var(--surface2); }
+    .cal-day.selected { background: var(--rose-bg); color: var(--rose); font-weight: 600; }
+    .cal-day.period { background: var(--rose-dim); color: var(--rose); }
+    .cal-day.period.selected { background: var(--rose-bg); box-shadow: 0 0 0 2px var(--rose); }
+
+    /* Selected day — flow */
+    .flow-row { margin-bottom: 1rem; }
+    .flow-row .label { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.5rem; display: block; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .chip {
+      padding: 0.4rem 0.75rem;
+      font-size: 0.8rem;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .chip:hover { border-color: var(--rose); }
+    .chip.active { background: var(--rose-bg); border-color: var(--rose); color: var(--rose); }
+    .chip.flow-light.active { background: rgba(232, 160, 181, 0.2); }
+    .chip.flow-medium.active { background: var(--rose-dim); }
+    .chip.flow-heavy.active { background: var(--rose-bg); border-color: var(--rose); }
+
+    /* Mood */
+    .mood-row { margin-bottom: 1rem; }
+    .mood-row .label { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.5rem; display: block; }
+    .mood-btns { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .mood-btn {
+      width: 44px;
+      height: 44px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      border-radius: 10px;
+      font-size: 1.4rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .mood-btn:hover { border-color: var(--rose); }
+    .mood-btn.active { background: var(--rose-bg); border-color: var(--rose); }
+
+    /* Sync */
+    .btn-sync {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.65rem 1.25rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      background: var(--rose);
+      color: #0d0d0f;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+      margin-top: 0.5rem;
+    }
+    .btn-sync:hover:not(:disabled) { background: var(--rose); filter: brightness(1.1); }
+    .btn-sync:disabled { opacity: 0.5; cursor: not-allowed; }
+    .message {
+      padding: 0.6rem 1rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-top: 0.75rem;
+    }
+    .message.error { background: rgba(199, 93, 93, 0.15); color: var(--error); }
+    .message.success { background: rgba(124, 176, 131, 0.15); color: var(--success); }
+    .spinner {
+      width: 1em;
+      height: 1em;
+      border: 2px solid transparent;
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>Cycle</h1>
+      <div class="discrete-wrap">
+        <span>Discrete</span>
+        <button type="button" class="toggle" id="discrete-toggle" aria-label="Discrete mode"></button>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>Google Calendar</h2>
+      <p style="margin:0; font-size:0.85rem; color:var(--muted);">Sign in to sync period days to your calendar.</p>
+      <div id="google-btn-wrap"></div>
+      <div id="signed-in-status" class="hidden">Signed in. You can sync to Calendar.</div>
+    </div>
+
+    <div class="prediction-strip" id="prediction-strip">
+      <span class="label">Next period</span>
+      <span class="date" id="prediction-date">—</span>
+    </div>
+
+    <div class="card">
+      <div class="cal-header">
+        <span class="cal-month" id="cal-month"></span>
+        <div class="cal-nav">
+          <button type="button" class="cal-nav-btn" id="cal-prev" aria-label="Previous month">‹</button>
+          <button type="button" class="cal-nav-btn" id="cal-next" aria-label="Next month">›</button>
+        </div>
+      </div>
+      <div class="cal-weekdays">
+        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+    </div>
+
+    <div class="card hidden" id="day-card">
+      <h2 id="day-card-title">Select a day</h2>
+      <div class="flow-row">
+        <span class="label">Flow</span>
+        <div class="chips" id="flow-chips">
+          <button type="button" class="chip flow-light" data-flow="light">Light</button>
+          <button type="button" class="chip flow-medium" data-flow="medium">Medium</button>
+          <button type="button" class="chip flow-heavy" data-flow="heavy">Heavy</button>
+        </div>
+      </div>
+      <div class="flow-row">
+        <span class="label">Symptoms</span>
+        <div class="chips" id="symptom-chips">
+          <button type="button" class="chip" data-symptom="cramps">Cramps</button>
+          <button type="button" class="chip" data-symptom="bloating">Bloating</button>
+          <button type="button" class="chip" data-symptom="headache">Headache</button>
+          <button type="button" class="chip" data-symptom="fatigue">Fatigue</button>
+        </div>
+      </div>
+      <div class="mood-row">
+        <span class="label">Mood</span>
+        <div class="mood-btns" id="mood-btns">
+          <button type="button" class="mood-btn" data-mood="happy" aria-label="Happy">😊</button>
+          <button type="button" class="mood-btn" data-mood="neutral" aria-label="Neutral">😐</button>
+          <button type="button" class="mood-btn" data-mood="sad" aria-label="Sad">😢</button>
+          <button type="button" class="mood-btn" data-mood="anxious" aria-label="Anxious">😰</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Sync to Calendar</h2>
+      <p style="margin:0; font-size:0.85rem; color:var(--muted);">Add logged period days as events (with mood & symptoms in description).</p>
+      <button type="button" class="btn-sync" id="sync-btn" disabled>Sync to Google Calendar</button>
+      <div id="sync-message" class="message hidden"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // --- CONFIG: Replace with your Google OAuth Client ID (Web application) ---
+      const GOOGLE_CLIENT_ID = '966587614950-46sp094bmfnghbel8blmi6mm8vimk269.apps.googleusercontent.com';
+      const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+
+      const STORAGE_KEY = 'cycle-tracker-data';
+      const DEFAULT_AVG_CYCLE = 28;
+
+      let accessToken = null;
+      let state = {
+        viewYear: new Date().getFullYear(),
+        viewMonth: new Date().getMonth(),
+        selectedDate: null,
+        days: {},
+        discreteMode: false,
+      };
+
+      const calGrid = document.getElementById('cal-grid');
+      const calMonthEl = document.getElementById('cal-month');
+      const dayCard = document.getElementById('day-card');
+      const dayCardTitle = document.getElementById('day-card-title');
+      const predictionDateEl = document.getElementById('prediction-date');
+      const syncBtn = document.getElementById('sync-btn');
+      const syncMessage = document.getElementById('sync-message');
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state.days = parsed.days || {};
+            state.discreteMode = !!parsed.discreteMode;
+          }
+        } catch (_) {}
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            days: state.days,
+            discreteMode: state.discreteMode,
+          }));
+        } catch (_) {}
+      }
+
+      function dateKey(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+
+      function getDayData(key) {
+        if (!state.days[key]) state.days[key] = { flow: '', symptoms: [], mood: '' };
+        return state.days[key];
+      }
+
+      function addDays(d, n) {
+        const out = new Date(d);
+        out.setDate(out.getDate() + n);
+        return out;
+      }
+
+      function formatDateLabel(d) {
+        return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function getPeriodStartDates() {
+        const keys = Object.keys(state.days).filter(function (k) {
+          return (state.days[k].flow || '').length > 0;
+        });
+        keys.sort();
+        return keys;
+      }
+
+      function averageCycleLength() {
+        const keys = getPeriodStartDates();
+        if (keys.length < 2) return DEFAULT_AVG_CYCLE;
+        const lengths = [];
+        for (let i = 1; i < keys.length; i++) {
+          const a = new Date(keys[i - 1]);
+          const b = new Date(keys[i]);
+          const days = Math.round((b - a) / (24 * 60 * 60 * 1000));
+          if (days > 0 && days < 90) lengths.push(days);
+        }
+        if (!lengths.length) return DEFAULT_AVG_CYCLE;
+        return Math.round(lengths.reduce(function (a, b) { return a + b; }, 0) / lengths.length);
+      }
+
+      function getNextPeriodDate() {
+        const keys = getPeriodStartDates();
+        if (!keys.length) return null;
+        const last = new Date(keys[keys.length - 1]);
+        const avg = averageCycleLength();
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        let next = new Date(last);
+        next.setHours(0, 0, 0, 0);
+        while (next <= today) next = addDays(next, avg);
+        return next;
+      }
+
+      function renderCalendar() {
+        const y = state.viewYear;
+        const m = state.viewMonth;
+        const first = new Date(y, m, 1);
+        const startDow = first.getDay();
+        const daysInMonth = new Date(y, m + 1, 0).getDate();
+        const prevMonth = new Date(y, m, 0);
+        const prevDays = prevMonth.getDate();
+
+        calMonthEl.textContent = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+        let html = '';
+        let dayCount = -startDow + 1;
+        const totalCells = Math.ceil((startDow + daysInMonth) / 7) * 7;
+        for (let i = 0; i < totalCells; i++) {
+          const isOther = dayCount < 1 || dayCount > daysInMonth;
+          let cellDate;
+          if (dayCount < 1) {
+            cellDate = new Date(prevMonth.getFullYear(), prevMonth.getMonth(), prevDays + dayCount);
+          } else if (dayCount > daysInMonth) {
+            cellDate = new Date(y, m + 1, dayCount - daysInMonth);
+          } else {
+            cellDate = new Date(y, m, dayCount);
+          }
+          const key = dateKey(cellDate);
+          const data = getDayData(key);
+          const isPeriod = (data.flow || '').length > 0;
+          const isSelected = state.selectedDate && dateKey(state.selectedDate) === key;
+          const classes = ['cal-day'];
+          if (isOther) classes.push('other-month');
+          if (isSelected) classes.push('selected');
+          if (isPeriod) classes.push('period');
+          html += '<button type="button" class="' + classes.join(' ') + '" data-date="' + key + '">' + cellDate.getDate() + '</button>';
+          dayCount++;
+        }
+        calGrid.innerHTML = html;
+
+        calGrid.querySelectorAll('.cal-day').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const key = btn.getAttribute('data-date');
+            const [y2, m2, d2] = key.split('-').map(Number);
+            state.selectedDate = new Date(y2, m2 - 1, d2);
+            renderCalendar();
+            renderDayPanel();
+            dayCard.classList.remove('hidden');
+          });
+        });
+      }
+
+      function renderDayPanel() {
+        if (!state.selectedDate) return;
+        const key = dateKey(state.selectedDate);
+        const data = getDayData(key);
+        dayCardTitle.textContent = formatDateLabel(state.selectedDate);
+
+        document.querySelectorAll('#flow-chips .chip').forEach(function (chip) {
+          const flow = chip.getAttribute('data-flow');
+          chip.classList.toggle('active', data.flow === flow);
+          chip.onclick = function () {
+            data.flow = data.flow === flow ? '' : flow;
+            saveState();
+            renderCalendar();
+            renderDayPanel();
+            updatePrediction();
+          };
+        });
+
+        document.querySelectorAll('#symptom-chips .chip').forEach(function (chip) {
+          const sym = chip.getAttribute('data-symptom');
+          const has = (data.symptoms || []).indexOf(sym) >= 0;
+          chip.classList.toggle('active', has);
+          chip.onclick = function () {
+            if (!data.symptoms) data.symptoms = [];
+            const i = data.symptoms.indexOf(sym);
+            if (i >= 0) data.symptoms.splice(i, 1);
+            else data.symptoms.push(sym);
+            data.symptoms.sort();
+            saveState();
+            renderDayPanel();
+          };
+        });
+
+        document.querySelectorAll('#mood-btns .mood-btn').forEach(function (btn) {
+          const mood = btn.getAttribute('data-mood');
+          btn.classList.toggle('active', data.mood === mood);
+          btn.onclick = function () {
+            data.mood = data.mood === mood ? '' : mood;
+            saveState();
+            renderDayPanel();
+          };
+        });
+      }
+
+      function updatePrediction() {
+        const next = getNextPeriodDate();
+        if (next) {
+          predictionDateEl.textContent = '~' + formatDateLabel(next);
+        } else {
+          predictionDateEl.textContent = 'Log period days to see prediction';
+        }
+      }
+
+      function renderDiscreteToggle() {
+        const t = document.getElementById('discrete-toggle');
+        t.classList.toggle('on', state.discreteMode);
+        t.onclick = function () {
+          state.discreteMode = !state.discreteMode;
+          saveState();
+          renderDiscreteToggle();
+        };
+      }
+
+      function showSyncMessage(text, type) {
+        syncMessage.textContent = text;
+        syncMessage.className = 'message ' + (type || 'success');
+        syncMessage.classList.remove('hidden');
+      }
+
+      // --- Google OAuth (token client for Calendar API) — keep exactly as is ---
+      function initGoogleAuth() {
+        if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+          setTimeout(initGoogleAuth, 100);
+          return;
+        }
+        if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith('YOUR_')) {
+          document.getElementById('google-btn-wrap').innerHTML =
+            '<p class="message error">Set your Google OAuth Client ID in the script (see README).</p>';
+          return;
+        }
+        const client = google.accounts.oauth2.initTokenClient({
+          client_id: GOOGLE_CLIENT_ID,
+          scope: CALENDAR_SCOPE,
+          callback: function (res) {
+            if (res && res.access_token) {
+              accessToken = res.access_token;
+              document.getElementById('signed-in-status').classList.remove('hidden');
+              syncBtn.disabled = false;
+            }
+          },
+        });
+        const wrap = document.getElementById('google-btn-wrap');
+        wrap.innerHTML = '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-google';
+        btn.textContent = 'Sign in with Google';
+        btn.onclick = function () { client.requestAccessToken(); };
+        wrap.appendChild(btn);
+      }
+
+      // --- Sync to Google Calendar ---
+      syncBtn.addEventListener('click', async function () {
+        if (!accessToken) {
+          showSyncMessage('Please sign in with Google first.', 'error');
+          return;
+        }
+        const periodKeys = getPeriodStartDates();
+        if (!periodKeys.length) {
+          showSyncMessage('No period days logged. Tap days and set flow to sync.', 'error');
+          return;
+        }
+        syncBtn.disabled = true;
+        syncBtn.innerHTML = '<span class="spinner"></span> Syncing…';
+        syncMessage.classList.add('hidden');
+
+        const eventTitle = state.discreteMode ? '🌙 Monthly' : 'Period';
+
+        let ok = 0;
+        let errMsg = '';
+        function nextDayKey(key) {
+          const [y, m, d] = key.split('-').map(Number);
+          const next = new Date(y, m - 1, d + 1);
+          return dateKey(next);
+        }
+        for (const key of periodKeys) {
+          const data = state.days[key];
+          const parts = [];
+          if (data.mood) parts.push('Mood: ' + data.mood);
+          if (data.symptoms && data.symptoms.length) parts.push('Symptoms: ' + data.symptoms.join(', '));
+          if (data.flow) parts.push('Flow: ' + data.flow);
+          const description = parts.join('\n') || '';
+
+          const ev = {
+            summary: eventTitle,
+            start: { date: key },
+            end: { date: nextDayKey(key) },
+            description: description || undefined,
+          };
+          try {
+            const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+              method: 'POST',
+              headers: {
+                'Authorization': 'Bearer ' + accessToken,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(ev),
+            });
+            if (res.ok) ok++;
+            else {
+              const body = await res.text();
+              errMsg = res.status + ' ' + res.statusText + (body ? ': ' + body.slice(0, 150) : '');
+              break;
+            }
+          } catch (e) {
+            errMsg = e.message || String(e);
+            break;
+          }
+        }
+
+        syncBtn.disabled = false;
+        syncBtn.textContent = 'Sync to Google Calendar';
+        if (errMsg) showSyncMessage('Error: ' + errMsg, 'error');
+        else showSyncMessage('Added ' + ok + ' event(s) to your primary calendar.', 'success');
+      });
+
+      document.getElementById('cal-prev').addEventListener('click', function () {
+        if (state.viewMonth === 0) {
+          state.viewMonth = 11;
+          state.viewYear--;
+        } else state.viewMonth--;
+        renderCalendar();
+      });
+      document.getElementById('cal-next').addEventListener('click', function () {
+        if (state.viewMonth === 11) {
+          state.viewMonth = 0;
+          state.viewYear++;
+        } else state.viewMonth++;
+        renderCalendar();
+      });
+
+      loadState();
+      renderDiscreteToggle();
+      renderCalendar();
+      updatePrediction();
+      if (accessToken) syncBtn.disabled = false;
+      window.addEventListener('load', initGoogleAuth);
+    })();
+  </script>
+</body>
+</html>
